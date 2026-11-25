@@ -44,6 +44,11 @@ spec:
         {{- end }}
       {{- end }}
 
+      {{- if hasKey $deploymentValue "hostAliases" }}
+      hostAliases:
+        {{- toYaml $deploymentValue.hostAliases | nindent 8 }}
+      {{- end }}
+
       {{- if hasKey $deploymentValue "containers" }}
       containers:
       {{- range $containerKey, $containerValue :=  $deploymentValue.containers }}
