@@ -1,0 +1,159 @@
+# Example values for base-template 0.5.9
+#
+# Install with:
+#   helm upgrade --install my-release \
+#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.5.9.tgz \
+#     --values templates/values-0.5.9.yaml
+#
+# See PATCHLOG.md for what changed in this version and how to migrate.
+
+# Namespace every resource is created in (it must already exist).
+namespace: my-app
+
+# Base domain. Ingress hosts are built as <subdomain>.<hostname>.
+hostname: example.com
+
+# Logical key -> Kubernetes name. Every deployment, container and service key
+# used below must have an entry here.
+names:
+  app: my-app
+  worker: my-app-worker
+  db: my-app-db
+
+# Container key -> image.
+images:
+  app: ghcr.io/acme/my-app:1.4.2
+  worker: ghcr.io/acme/my-app:1.4.2
+  db: postgres:16
+
+# One Deployment per key. The key is looked up in `names`.
+deployments:
+  app:
+    dnsPolicy: ClusterFirst
+    dnsConfig:
+      nameservers:
+        - 1.1.1.1
+      options:
+        - name: ndots
+          value: "2"
+    # Pod-level securityContext (rendered as-is).
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      fsGroup: 1000
+    # Container keys are looked up in `names` and `images`.
+    # A container can be an empty map `{}` when it needs no options.
+    containers:
+      app:
+        command:
+          - /usr/local/bin/my-app
+        args:
+          - --port=8080
+        # Container-level securityContext renders invalid YAML from 0.5.8 onwards
+        # (wrong indentation). Use the pod-level securityContext instead.
+        # securityContext:
+        #   allowPrivilegeEscalation: false
+      worker:
+        args:
+          - --mode=worker
+  db:
+    containers:
+      db: {}
+
+# ConfigMaps, keyed by container key. Every entry with `data` creates a ConfigMap,
+# and every entry under a container key is injected into that container with envFrom.
+# Use a key that is not a container (here `files`) to create a ConfigMap without
+# injecting it, e.g. to mount it with `mountedConfigmaps`.
+configmaps:
+  app:
+    - name: my-app-env
+      data:
+        LOG_LEVEL: info
+        DB_HOST: my-app-db
+  worker:
+    - name: my-app-env   # same ConfigMap, already created above: no `data` here
+  files:
+    - name: my-app-config
+      data:
+        config.yaml: "feature: true"
+
+# Secrets. `ssl.name` is the TLS secret used by the ingresses.
+# Other keys are container keys: each item becomes an env var read from an existing Secret.
+secrets:
+  ssl:
+    name: example-com-tls
+  app:
+    - varName: DB_PASSWORD
+      valueFrom:
+        name: my-app-db-credentials
+        key: password
+  db:
+    - varName: POSTGRES_PASSWORD
+      valueFrom:
+        name: my-app-db-credentials
+        key: password
+
+# hostPath-backed PersistentVolume + PersistentVolumeClaim, created by the chart.
+# The same key is used for the container mounts AND the pod volumes, so it must be
+# both a deployment key and a container key (here `db` / `db`).
+persistentVolumes:
+  db:
+    - name: my-app-db-data
+      claimName: my-app-db-data
+      storage: 5Gi
+      storageClassName: manual
+      hostPath: /srv/my-app/db
+      mountPath: /var/lib/postgresql/data
+
+# ConfigMaps mounted as files: mountedConfigmaps.<deployment>.<container>.
+mountedConfigmaps:
+  app:
+    app:
+      - name: my-app-config
+        mountPath: /etc/my-app/config.yaml
+        subPath: config.yaml
+
+# Host directories mounted directly. Same key rule as persistentVolumes.
+# `type` defaults to Directory. `readOnly` defaults to true and cannot be set
+# to false (`default true false` is true in Helm).
+hostPath:
+  app:
+    - name: host-logs
+      path: /var/log/my-app
+      type: DirectoryOrCreate
+      mountPath: /logs
+
+# services.<pod key>: one Service per pod, named names[pod key].
+# Ingresses use the port named `main`.
+services:
+  app:
+    type: ClusterIP
+    ports:
+      main:
+        protocol: TCP
+        port: 80
+        targetPort: 8080
+  db:
+    type: ClusterIP
+    ports:
+      main:
+        protocol: TCP
+        port: 5432
+        targetPort: 5432
+
+# Traefik Ingress. One host per rule: <subdomain>.<hostname>, TLS from secrets.ssl.name.
+ingress:
+  name: my-app-ingress
+  rules:
+    web:
+      subdomain: www
+      serviceName: app   # key in `services` / `names`
+
+# Expose a service running outside the cluster (Service + Endpoints + Ingress).
+# Only one entry is safe: entries are not separated by `---`, so a second entry
+# is merged into the previous Ingress document.
+externalIngress:
+  nas:
+    subdomain: nas
+    destinationIp: 192.168.1.20
+    port: 5000
