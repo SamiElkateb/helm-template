@@ -8,7 +8,7 @@
 # See PATCHLOG.md for what changed in this version and how to migrate.
 #
 # WARNING: The pod-level `securityContext` is rendered as a YAML list, which Kubernetes rejects.
-# Use 0.5.8+ for the pod-level securityContext.
+# See PATCHLOG.md.
 
 # Namespace every resource is created in (it must already exist).
 namespace: my-app
@@ -34,9 +34,9 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
-    # Pod-level securityContext is broken in 0.5.3 (rendered as a list). Do not set it.
+    # Pod-level securityContext is broken in this version (rendered as a list). Do not set it.
     # securityContext:
     #   runAsUser: 1000
     # Container keys are looked up in `names` and `images`.
@@ -47,7 +47,7 @@ deployments:
           - /usr/local/bin/my-app
         args:
           - --port=8080
-        # Container securityContext: only flat (scalar) keys render correctly in 0.5.3.
+        # Container securityContext: only flat (scalar) keys render correctly in this version.
         securityContext:
           allowPrivilegeEscalation: false
       worker:
@@ -112,7 +112,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs
@@ -147,8 +147,8 @@ ingress:
       serviceName: app   # key in `services` / `names`
 
 # Expose a service running outside the cluster (Service + Endpoints + Ingress).
-# Only one entry is safe: entries are not separated by `---`, so a second entry
-# is merged into the previous Ingress document.
+# Only one entry is safe in this version: entries are not separated by `---`, so a
+# second entry is merged into the previous Ingress document.
 externalIngress:
   nas:
     subdomain: nas

@@ -7,7 +7,7 @@
 #
 # See PATCHLOG.md for what changed in this version and how to migrate.
 #
-# WARNING: The ingress TLS block still reads the top-level `subdomain` key, so it must be
+# WARNING: The ingress TLS block reads the top-level `subdomain` key, so it must be
 # kept in addition to `ingress.rules`, and every TLS host is that single subdomain.
 
 # Namespace every resource is created in (it must already exist).
@@ -16,7 +16,7 @@ namespace: my-app
 # Base domain. Ingress hosts are built as <subdomain>.<hostname>.
 hostname: example.com
 
-# Still read by the ingress TLS block in 0.3.8 (bug fixed in 0.3.9+).
+# Read by the ingress TLS block in this version: keep it next to `ingress`.
 subdomain: www
 
 # Logical key -> Kubernetes name. Every deployment, container and service key
@@ -37,7 +37,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Container keys are looked up in `names` and `images`.
     # A container can be an empty map `{}` when it needs no options.
@@ -108,7 +108,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs

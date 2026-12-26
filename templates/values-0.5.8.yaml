@@ -31,7 +31,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Pod-level securityContext (rendered as-is).
     securityContext:
@@ -46,7 +46,7 @@ deployments:
           - /usr/local/bin/my-app
         args:
           - --port=8080
-        # Container-level securityContext renders invalid YAML from 0.5.8 onwards
+        # Container-level securityContext renders invalid YAML in this version
         # (wrong indentation). Use the pod-level securityContext instead.
         # securityContext:
         #   allowPrivilegeEscalation: false
@@ -112,7 +112,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs
@@ -147,8 +147,8 @@ ingress:
       serviceName: app   # key in `services` / `names`
 
 # Expose a service running outside the cluster (Service + Endpoints + Ingress).
-# Only one entry is safe: entries are not separated by `---`, so a second entry
-# is merged into the previous Ingress document.
+# Only one entry is safe in this version: entries are not separated by `---`, so a
+# second entry is merged into the previous Ingress document.
 externalIngress:
   nas:
     subdomain: nas

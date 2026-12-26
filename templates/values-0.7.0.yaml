@@ -59,7 +59,7 @@ deployments:
           - /usr/local/bin/my-app
         args:
           - --port=8080
-        # Container-level securityContext renders invalid YAML from 0.5.8 onwards
+        # Container-level securityContext renders invalid YAML in this version
         # (wrong indentation). Use the pod-level securityContext instead.
         # securityContext:
         #   allowPrivilegeEscalation: false
@@ -125,7 +125,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs
@@ -166,8 +166,8 @@ services:
 # Traefik Ingress. One host per rule: <subdomain>.<hostname>, TLS from secrets.ssl.name.
 ingress:
   name: my-app-ingress
-  # httpsRedirect renders invalid YAML (bad indentation) in every version so far.
-  # Leave it unset; see PATCHLOG.md, known issues.
+  # httpsRedirect renders invalid YAML (bad indentation) in this version.
+  # Leave it unset; see PATCHLOG.md.
   # httpsRedirect: true
   rules:
     web:
@@ -184,8 +184,8 @@ ingress:
           serviceName: metrics
 
 # Expose a service running outside the cluster (Service + Endpoints + Ingress).
-# Only one entry is safe: entries are not separated by `---`, so a second entry
-# is merged into the previous Ingress document.
+# Only one entry is safe in this version: entries are not separated by `---`, so a
+# second entry is merged into the previous Ingress document.
 externalIngress:
   nas:
     subdomain: nas

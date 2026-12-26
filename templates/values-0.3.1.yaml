@@ -9,7 +9,7 @@
 #
 # WARNING: BROKEN RELEASE: `helm template` fails with
 #   parse error ... undefined variable "$hostPathExists"
-# Do not use it. Install 0.3.2 (same values) or, better, 0.3.5+.
+# Do not use it. See PATCHLOG.md.
 
 # Namespace every resource is created in (it must already exist).
 namespace: my-app
@@ -39,7 +39,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Container keys are looked up in `names` and `images`.
     # A container can be an empty map `{}` when it needs no options.

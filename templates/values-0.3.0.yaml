@@ -8,7 +8,7 @@
 # See PATCHLOG.md for what changed in this version and how to migrate.
 #
 # WARNING: hostPath is unusable in this version (container mounts and pod volumes expect
-# incompatible shapes, and the volumes block is never rendered). Use 0.3.5 or later for hostPath.
+# incompatible shapes, and the volumes block is never rendered). See PATCHLOG.md.
 
 # Namespace every resource is created in (it must already exist).
 namespace: my-app
@@ -38,7 +38,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Container keys are looked up in `names` and `images`.
     # A container can be an empty map `{}` when it needs no options.

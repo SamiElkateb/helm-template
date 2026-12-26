@@ -8,7 +8,7 @@
 # See PATCHLOG.md for what changed in this version and how to migrate.
 #
 # WARNING: externalIngress is broken in this version (the Endpoints name does not match the
-# Service, so no traffic reaches the destination). Use 0.4.3+ for externalIngress.
+# Service, so no traffic reaches the destination). See PATCHLOG.md.
 
 # Namespace every resource is created in (it must already exist).
 namespace: my-app
@@ -34,7 +34,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Container keys are looked up in `names` and `images`.
     # A container can be an empty map `{}` when it needs no options.
@@ -105,7 +105,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs
@@ -139,7 +139,7 @@ ingress:
       subdomain: www
       serviceName: app   # key in `services` / `names`
 
-# externalIngress is broken in this version. Upgrade to 0.4.3+ to use it.
+# externalIngress is broken in this version. See PATCHLOG.md.
 # externalIngress:
 #   nas:
 #     subdomain: nas

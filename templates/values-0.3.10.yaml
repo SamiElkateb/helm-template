@@ -8,7 +8,7 @@
 # See PATCHLOG.md for what changed in this version and how to migrate.
 #
 # WARNING: BROKEN RELEASE when `ingress` is set: rendering fails with a nil pointer on
-# `.Values.hostname`. Works only without `ingress`. Install 0.3.11 (same values).
+# `.Values.hostname`. Works only without `ingress`. See PATCHLOG.md.
 
 # Namespace every resource is created in (it must already exist).
 namespace: my-app
@@ -34,7 +34,7 @@ deployments:
   app:
     dnsPolicy: ClusterFirst
     dnsConfig:
-      nameservers:   # mandatory when dnsConfig is set (optional from 0.5.9)
+      nameservers:   # mandatory when dnsConfig is set
         - 1.1.1.1
     # Container keys are looked up in `names` and `images`.
     # A container can be an empty map `{}` when it needs no options.
@@ -105,7 +105,7 @@ mountedConfigmaps:
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
 # `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# to false in this version (`default true false` is true in Helm).
 hostPath:
   app:
     - name: host-logs
@@ -132,7 +132,7 @@ services:
         targetPort: 5432
 
 # `ingress` makes 0.3.10 fail to render (nil pointer on .Values.hostname).
-# Without it the chart works; upgrade to 0.3.11 to use the ingress below.
+# Without it the chart works. See PATCHLOG.md.
 # ingress:
 #   name: my-app-ingress
 #   rules:
