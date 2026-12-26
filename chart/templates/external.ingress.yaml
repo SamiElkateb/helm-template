@@ -1,5 +1,6 @@
 {{- if hasKey .Values "externalIngress" }}
 {{- range $extIngressKey, $extIngressValue := .Values.externalIngress }}
+---
 apiVersion: v1
 kind: Service
 metadata:

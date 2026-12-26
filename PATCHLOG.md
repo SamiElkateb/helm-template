@@ -18,7 +18,7 @@ version.
 ## Contents
 
 - [Summary](#summary)
-- [Known issues in the current version (0.8.0)](#known-issues-in-the-current-version-080)
+- [Known issues in the current version (0.9.0)](#known-issues-in-the-current-version-090)
 - [Recommended upgrade path](#recommended-upgrade-path)
 - [Version details](#version-details), newest first
 - [Appendix: 0.2.22 baseline `values.yaml`](#appendix-0222-baseline-valuesyaml)
@@ -30,6 +30,7 @@ Status: **OK** = usable; **Partial** = renders, but the new feature of that vers
 
 | Version | Date | Status | Main change | `values.yaml` change |
 |---|---|---|---|---|
+| [0.9.0](#090) | 2026-12-26 | OK | Bug fixes, middlewares attached to the ingress | added `ingress.middlewares`; `hostPath[].readOnly: false` now works |
 | [0.8.0](#080) | 2026-12-26 | OK | TCP ingress with TLS, deployment `strategy` | added `tcpIngress`, `deployments.<d>.strategy` |
 | [0.7.0](#070) | 2026-11-25 | OK | `hostAliases` | added `deployments.<d>.hostAliases` |
 | [0.6.3](#063) | 2025-11-13 | OK | Several services per pod, ingress paths, basic-auth middleware | **Breaking**: `services`, `ingress.rules`; added `middlewares` |
@@ -57,33 +58,21 @@ Status: **OK** = usable; **Partial** = renders, but the new feature of that vers
 
 Dates come from the file timestamps inside each archive.
 
-## Known issues in the current version (0.8.0)
+## Known issues in the current version (0.9.0)
 
-Each issue below was reproduced with `helm template` against `.deploy/base-template-0.8.0.tgz`.
-
-1. **Container-level `securityContext` renders invalid YAML** (since 0.5.8).
-   `toYaml … | nindent 8` is used under a key that sits at column 10.
-   `helm template` fails with `did not find expected '-' indicator`.
-   Workaround: set `securityContext` at the pod level only (`deployments.<d>.securityContext`).
-   Fix: use `nindent 12` in `templates/deployments.k8s.yaml`.
-2. **`ingress.httpsRedirect: true` renders invalid YAML** (since 0.6.1).
-   The annotation line is indented 8 spaces instead of 4.
-   `helm template` fails with `did not find expected key`.
-   Workaround: leave it unset. Fix: indent the `router.middlewares` annotation like the
-   other annotations. Even when fixed, the `redirect-to-https` Middleware is not created by
-   the chart: it must already exist in the namespace.
-3. **Several `externalIngress` entries produce a broken manifest** (since 0.4.0).
-   Entries are not separated by `---`, so the second entry's Service is merged into the
-   first entry's Ingress (duplicate keys). Use a single entry. Fix: add `---` at the start
-   of the `range` in `templates/external.ingress.yaml`.
-4. **`hostPath[].readOnly: false` has no effect.** `default true false` returns `true` in
-   Helm, so hostPath mounts are always read-only.
-5. **`persistentVolumes` and `hostPath` use one key for two lookups.** Container mounts read
+1. **`persistentVolumes` and `hostPath` use one key for two lookups.** Container mounts read
    `persistentVolumes.<container key>` and pod volumes read
    `persistentVolumes.<deployment key>`. A volume is only complete when the container key
-   equals the deployment key, as in the templates.
-6. **`middlewares` are created but never attached.** The ingress does not reference them;
-   attach them yourself (for example with a Traefik annotation).
+   equals the deployment key, as in the templates. Changing this would break existing
+   values, so it is kept as is.
+2. **`ingress.httpsRedirect` does not create its Middleware.** It references
+   `<namespace>-redirect-to-https@kubernetescrd`, a Traefik Middleware that must already
+   exist in the namespace (for example a `redirectScheme` Middleware named
+   `redirect-to-https`).
+
+The issues listed for 0.8.0 (container `securityContext`, `httpsRedirect` rendering,
+several `externalIngress` entries, `hostPath[].readOnly: false`, unattached `middlewares`)
+are fixed in [0.9.0](#090).
 
 ## Recommended upgrade path
 
@@ -91,19 +80,76 @@ Skip the broken releases: 0.3.1, 0.3.9 and 0.3.10. Avoid 0.4.0 to 0.4.2 if you u
 `externalIngress`. Steps marked with `*` need values changes.
 
 ```
-0.2.22 → 0.3.2 → 0.3.5* → 0.3.11* → 0.4.3 → 0.5.10 → 0.6.1 → 0.6.3* → 0.8.0
-         DNS     hostPath  ingress   external security ports   services strategy
-                 command   map       ingress  registry         paths    TCP ingress
+0.2.22 → 0.3.2 → 0.3.5* → 0.3.11* → 0.4.3 → 0.5.10 → 0.6.1 → 0.6.3* → 0.8.0 → 0.9.0
+         DNS     hostPath  ingress   external security ports   services strategy  bug
+                 command   map       ingress  registry         paths    TCP       fixes
 ```
 
-You can jump straight to 0.8.0 from any version: apply every bold migration section in
-order (0.3.3 if you use `hostPath`, 0.3.8, 0.5.8 if you use container `securityContext`,
+You can jump straight to 0.9.0 from any version: apply every migration section marked
+**Breaking** in order (0.3.3 if you use `hostPath`, 0.3.8, 0.5.8 if you use container `securityContext`,
 0.6.3).
 
 ## Version details
 
 Path notation: `deployments.<d>` is a deployment key, `<c>` a container key, `<p>` a pod
 key (the key used in `names`), `<s>` a service key.
+
+### 0.9.0
+
+*2026-12-26. Bug-fix release.*
+
+**Fixed**
+- Container-level `securityContext` renders valid YAML again (`nindent 12`). It is
+  rendered as-is, so nested values such as `capabilities` work. Broken since 0.5.8.
+- `ingress.httpsRedirect: true` renders valid YAML. Broken since 0.6.1.
+- Several `externalIngress` entries are separated by `---` and render as separate
+  manifests. Broken since 0.4.0.
+- `hostPath[].readOnly: false` is honoured. Before, `default true false` always returned
+  `true`. The default stays `true`.
+
+**Added**
+- `ingress.middlewares`: a list of `middlewares` keys attached to the ingress. Each key is
+  added to the `traefik.ingress.kubernetes.io/router.middlewares` annotation as
+  `<namespace>-<names[key]>@kubernetescrd`, together with the HTTPS redirect when
+  `httpsRedirect` is set. The annotation is only rendered when one of them is set.
+
+**`values.yaml` changes**
+
+```yaml
+deployments:
+  <d>:
+    containers:
+      <c>:
+        securityContext:          # works again, rendered as-is
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+
+hostPath:
+  <key>:
+    - name: logs
+      path: /var/log/my-app
+      mountPath: /logs
+      readOnly: false             # now honoured (default true)
+
+ingress:
+  httpsRedirect: true             # works again; the Middleware must already exist
+  middlewares:                    # new, optional: keys of `middlewares`
+    - auth
+
+externalIngress:                  # several entries now work
+  nas: {subdomain: nas, destinationIp: 192.168.1.20, port: 5000}
+  router: {subdomain: router, destinationIp: 192.168.1.1, port: 443}
+```
+
+**Migration from 0.8.0**: no change needed. With the values of 0.8.0, 0.9.0 renders
+exactly the same manifests (checked with `templates/values-0.8.0.yaml`). Behaviour only
+changes if you had set one of these:
+- `hostPath[].readOnly: false`: the mount is now writable, as requested. Remove the line
+  if you relied on the mount being read-only.
+- `ingress.httpsRedirect: true` or container `securityContext`: these used to make
+  rendering fail, so they could not have been deployed.
+
+Template: [`templates/values-0.9.0.yaml`](templates/values-0.9.0.yaml)
 
 ### 0.8.0
 
@@ -226,7 +272,7 @@ Template: [`templates/values-0.6.3.yaml`](templates/values-0.6.3.yaml)
 **Added**
 - `ingress.httpsRedirect`: meant to add the
   `traefik.ingress.kubernetes.io/router.middlewares: <namespace>-redirect-to-https@kubernetescrd`
-  annotation. It renders invalid YAML ([known issue 2](#known-issues-in-the-current-version-080)).
+  annotation. It renders invalid YAML (fixed in [0.9.0](#090)).
 
 **`values.yaml` changes**
 
@@ -321,7 +367,7 @@ Template: [`templates/values-0.5.9.yaml`](templates/values-0.5.9.yaml)
 **Changed (regression)**
 - Container-level `securityContext` also switched to `toYaml`, with the wrong indentation:
   rendering now fails as soon as it is set
-  ([known issue 1](#known-issues-in-the-current-version-080)).
+  (fixed in [0.9.0](#090)).
 
 **`values.yaml` changes**: none in structure.
 
@@ -330,7 +376,7 @@ Template: [`templates/values-0.5.9.yaml`](templates/values-0.5.9.yaml)
   fails. Move what you can to the pod-level `deployments.<d>.securityContext`
   (`runAsUser`, `runAsNonRoot`, `fsGroup`, …).
   `allowPrivilegeEscalation`, `capabilities` and `readOnlyRootFilesystem` exist only at
-  container level and cannot be set with this chart for now.
+  container level and cannot be set again until 0.9.0.
 - You can now set the pod-level `securityContext`.
 
 Template: [`templates/values-0.5.8.yaml`](templates/values-0.5.8.yaml)
@@ -394,7 +440,7 @@ externalIngress:
 
 Helm merges these defaults with your values. Unless you override them, you get a
 `gitlab` external ingress pointing at `192.168.1.1`. Combined with one entry of your own,
-the manifest breaks ([known issue 3](#known-issues-in-the-current-version-080)).
+the manifest breaks (fixed in [0.9.0](#090)).
 
 **Migration from 0.4.2**: set `namespace` explicitly (you probably already do) and add:
 
@@ -531,7 +577,7 @@ Template: [`templates/values-0.3.8.yaml`](templates/values-0.3.8.yaml)
 container `volumeMounts`. First release in which `hostPath` is fully usable.
 
 **Migration from 0.3.4**: no change needed. `readOnly` defaults to `true` and cannot be
-turned off ([known issue 4](#known-issues-in-the-current-version-080)).
+turned off (fixed in [0.9.0](#090)).
 
 Template: [`templates/values-0.3.5.yaml`](templates/values-0.3.5.yaml)
 

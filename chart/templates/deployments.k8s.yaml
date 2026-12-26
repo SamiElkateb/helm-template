@@ -71,7 +71,7 @@ spec:
           {{- if kindIs "map" $containerValue }}
           {{- if hasKey $containerValue "securityContext" }}
           securityContext:
-            {{- toYaml $containerValue.securityContext | nindent 8 }}
+            {{- toYaml $containerValue.securityContext | nindent 12 }}
           {{- end }}
           {{- end }}
 
@@ -131,7 +131,7 @@ spec:
             {{- range $hostPathKey, $hostPathValue :=  index $.Values.hostPath $containerKey }}
             - mountPath: {{ $hostPathValue.mountPath }}
               name: {{ $hostPathValue.name }}
-              readOnly: {{ default true $hostPathValue.readOnly }}
+              readOnly: {{ dig "readOnly" true $hostPathValue }}
             {{- end }}
             {{- end }}
 

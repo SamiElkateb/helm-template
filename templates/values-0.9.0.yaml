@@ -1,0 +1,228 @@
+# Example values for base-template 0.9.0
+#
+# Install with:
+#   helm upgrade --install my-release \
+#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.9.0.tgz \
+#     --values templates/values-0.9.0.yaml
+#
+# See PATCHLOG.md for what changed in this version and how to migrate.
+
+# Namespace every resource is created in (it must already exist).
+namespace: my-app
+
+# Base domain. Ingress hosts are built as <subdomain>.<hostname>.
+hostname: example.com
+
+# true adds `imagePullSecrets: [{name: regcred}]` to every pod.
+# The `regcred` docker-registry secret must already exist in the namespace.
+privateRegistry: false
+
+# Logical key -> Kubernetes name. Every deployment, container and service key
+# used below must have an entry here.
+names:
+  app: my-app
+  worker: my-app-worker
+  db: my-app-db
+  auth: my-app-basic-auth   # used by `middlewares`
+
+# Container key -> image.
+images:
+  app: ghcr.io/acme/my-app:1.4.2
+  worker: ghcr.io/acme/my-app:1.4.2
+  db: postgres:16
+
+# One Deployment per key. The key is looked up in `names`.
+deployments:
+  app:
+    # Deployment update strategy (rendered as-is).
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 1
+        maxUnavailable: 0
+    dnsPolicy: ClusterFirst
+    dnsConfig:
+      nameservers:
+        - 1.1.1.1
+      options:
+        - name: ndots
+          value: "2"
+    # Pod-level securityContext (rendered as-is).
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      fsGroup: 1000
+    # Extra /etc/hosts entries (rendered as-is).
+    hostAliases:
+      - ip: 10.0.0.10
+        hostnames:
+          - legacy.internal
+    # Container keys are looked up in `names` and `images`.
+    # A container can be an empty map `{}` when it needs no options.
+    containers:
+      app:
+        command:
+          - /usr/local/bin/my-app
+        args:
+          - --port=8080
+        # Container-level securityContext (rendered as-is).
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+      worker:
+        args:
+          - --mode=worker
+  db:
+    containers:
+      db: {}
+
+# ConfigMaps, keyed by container key. Every entry with `data` creates a ConfigMap,
+# and every entry under a container key is injected into that container with envFrom.
+# Use a key that is not a container (here `files`) to create a ConfigMap without
+# injecting it, e.g. to mount it with `mountedConfigmaps`.
+configmaps:
+  app:
+    - name: my-app-env
+      data:
+        LOG_LEVEL: info
+        DB_HOST: my-app-db-postgres
+  worker:
+    - name: my-app-env   # same ConfigMap, already created above: no `data` here
+  files:
+    - name: my-app-config
+      data:
+        config.yaml: "feature: true"
+
+# Secrets. `ssl.name` is the TLS secret used by the ingresses.
+# Other keys are container keys: each item becomes an env var read from an existing Secret.
+secrets:
+  ssl:
+    name: example-com-tls
+  app:
+    - varName: DB_PASSWORD
+      valueFrom:
+        name: my-app-db-credentials
+        key: password
+  db:
+    - varName: POSTGRES_PASSWORD
+      valueFrom:
+        name: my-app-db-credentials
+        key: password
+
+# hostPath-backed PersistentVolume + PersistentVolumeClaim, created by the chart.
+# The same key is used for the container mounts AND the pod volumes, so it must be
+# both a deployment key and a container key (here `db` / `db`).
+persistentVolumes:
+  db:
+    - name: my-app-db-data
+      claimName: my-app-db-data
+      storage: 5Gi
+      storageClassName: manual
+      hostPath: /srv/my-app/db
+      mountPath: /var/lib/postgresql/data
+
+# ConfigMaps mounted as files: mountedConfigmaps.<deployment>.<container>.
+mountedConfigmaps:
+  app:
+    app:
+      - name: my-app-config
+        mountPath: /etc/my-app/config.yaml
+        subPath: config.yaml
+
+# Host directories mounted directly. Same key rule as persistentVolumes.
+# `type` defaults to Directory. `readOnly` defaults to true.
+hostPath:
+  app:
+    - name: host-logs
+      path: /var/log/my-app
+      type: DirectoryOrCreate
+      mountPath: /logs
+      readOnly: false   # the app writes its logs here
+
+# services.<pod key>.<service key>. Service name: <names[pod key]>-<service key>.
+# Ingresses use the port named `main`.
+services:
+  app:
+    http:
+      type: ClusterIP
+      ports:
+        main:
+          name: http
+          protocol: TCP
+          port: 80
+          targetPort: 8080
+    metrics:
+      type: NodePort
+      ports:
+        main:
+          name: metrics
+          protocol: TCP
+          port: 9090
+          targetPort: 9090
+          nodePort: 30090
+  db:
+    postgres:
+      type: ClusterIP
+      ports:
+        main:
+          protocol: TCP
+          port: 5432
+          targetPort: 5432
+
+# Traefik Ingress. One host per rule: <subdomain>.<hostname>, TLS from secrets.ssl.name.
+ingress:
+  name: my-app-ingress
+  # Traefik middlewares applied to every rule, through the
+  # traefik.ingress.kubernetes.io/router.middlewares annotation.
+  # httpsRedirect adds `<namespace>-redirect-to-https`: that Middleware is NOT
+  # created by the chart and must already exist in the namespace.
+  httpsRedirect: true
+  # Keys of `middlewares` (below) to attach, as <namespace>-<names[key]>.
+  middlewares:
+    - auth
+  rules:
+    web:
+      subdomain: www
+      paths:
+        root:
+          podName: app       # key in `services` / `names`
+          serviceName: http  # key under services.app
+    metrics:
+      subdomain: metrics
+      paths:
+        root:
+          podName: app
+          serviceName: metrics
+
+# Expose a service running outside the cluster (Service + Endpoints + Ingress).
+externalIngress:
+  nas:
+    subdomain: nas
+    destinationIp: 192.168.1.20
+    port: 5000
+  router:
+    subdomain: router
+    destinationIp: 192.168.1.1
+    port: 443
+
+# Traefik basic-auth Middleware (traefik.containo.us/v1alpha1), named names[key].
+# The secret must already exist. Attach it with `ingress.middlewares`.
+middlewares:
+  auth:
+    basicAuth:
+      secret: my-app-basic-auth-users
+
+# Traefik IngressRouteTCP with TLS (traefik.io/v1alpha1).
+# tcpIngress.<pod key>.<route key>; route name: <names[pod key]>-<route key>.
+# The target port is services.<pod key>.<serviceName>.ports.main.port.
+tcpIngress:
+  db:
+    postgres:
+      entryPoint: postgres          # Traefik entrypoint name
+      host: db.example.com          # matched with HostSNI
+      serviceName: postgres         # key under services.db
+      tlsSecret: example-com-tls
+      # Optional: also creates a TLSOption with these ALPN protocols.
+      alpnProtocols:
+        - postgresql

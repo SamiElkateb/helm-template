@@ -8,8 +8,15 @@ metadata:
     traefik.ingress.kubernetes.io/redirect-entry-point: https
     traefik.ingress.kubernetes.io/redirect-permanent: "true"
     traefik.ingress.kubernetes.io/custom-response-headers: "Access-Control-Allow-Origin:*||Access-Control-Allow-Methods:GET,POST,OPTIONS||Access-Control-Allow-Headers:DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range||Access-Control-Expose-Headers:Content-Length,Content-Range"
+    {{- $middlewares := list }}
     {{- if .Values.ingress.httpsRedirect }}
-        traefik.ingress.kubernetes.io/router.middlewares: "{{ .Values.namespace }}-redirect-to-https@kubernetescrd"
+    {{- $middlewares = append $middlewares (printf "%s-redirect-to-https@kubernetescrd" .Values.namespace) }}
+    {{- end }}
+    {{- range $middlewareKey := .Values.ingress.middlewares }}
+    {{- $middlewares = append $middlewares (printf "%s-%s@kubernetescrd" $.Values.namespace (index $.Values.names $middlewareKey)) }}
+    {{- end }}
+    {{- if $middlewares }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ join "," $middlewares | quote }}
     {{- end }}
   name: {{ .Values.ingress.name }}
   namespace: {{ .Values.namespace }}

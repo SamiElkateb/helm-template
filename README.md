@@ -4,13 +4,13 @@ A general Helm chart for Deployments, Services, ConfigMaps, volumes and Traefik 
 
 ## Usage
 
-1. Copy [`values.template.yaml`](values.template.yaml) (current version, 0.8.0) to
+1. Copy [`values.template.yaml`](values.template.yaml) (current version, 0.9.0) to
    `values.yaml` and edit it. Every key is optional and explained in comments.
 2. Install or upgrade:
 
 ```sh
 helm upgrade --install my-release \
-    https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.8.0.tgz \
+    https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.9.0.tgz \
     --values values.yaml
 ```
 

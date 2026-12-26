@@ -1,9 +1,9 @@
 apiVersion: v2
 name: base-template
-description: Adding TCP ingress with TLS and deployment strategy
+description: Fix container securityContext, httpsRedirect, externalIngress and hostPath readOnly; attach ingress middlewares
 
 type: application
 
-version: 0.8.0
+version: 0.9.0
 
 appVersion: "1.16.0"

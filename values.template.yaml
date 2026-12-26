@@ -1,8 +1,8 @@
-# Template values for base-template 0.8.0 (current version). Copy it to values.yaml and edit.
+# Template values for base-template 0.9.0 (current version). Copy it to values.yaml and edit.
 #
 # Install with:
 #   helm upgrade --install my-release \
-#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.8.0.tgz \
+#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.9.0.tgz \
 #     --values values.yaml
 #
 # See PATCHLOG.md for what changed in this version and how to migrate.
@@ -65,10 +65,11 @@ deployments:
           - /usr/local/bin/my-app
         args:
           - --port=8080
-        # Container-level securityContext renders invalid YAML from 0.5.8 onwards
-        # (wrong indentation). Use the pod-level securityContext instead.
-        # securityContext:
-        #   allowPrivilegeEscalation: false
+        # Container-level securityContext (rendered as-is).
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
       worker:
         args:
           - --mode=worker
@@ -130,14 +131,14 @@ mountedConfigmaps:
         subPath: config.yaml
 
 # Host directories mounted directly. Same key rule as persistentVolumes.
-# `type` defaults to Directory. `readOnly` defaults to true and cannot be set
-# to false (`default true false` is true in Helm).
+# `type` defaults to Directory. `readOnly` defaults to true.
 hostPath:
   app:
     - name: host-logs
       path: /var/log/my-app
       type: DirectoryOrCreate
       mountPath: /logs
+      readOnly: false   # the app writes its logs here
 
 # services.<pod key>.<service key>. Service name: <names[pod key]>-<service key>.
 # Ingresses use the port named `main`.
@@ -172,9 +173,14 @@ services:
 # Traefik Ingress. One host per rule: <subdomain>.<hostname>, TLS from secrets.ssl.name.
 ingress:
   name: my-app-ingress
-  # httpsRedirect renders invalid YAML (bad indentation) in every version so far.
-  # Leave it unset; see PATCHLOG.md, known issues.
-  # httpsRedirect: true
+  # Traefik middlewares applied to every rule, through the
+  # traefik.ingress.kubernetes.io/router.middlewares annotation.
+  # httpsRedirect adds `<namespace>-redirect-to-https`: that Middleware is NOT
+  # created by the chart and must already exist in the namespace.
+  httpsRedirect: true
+  # Keys of `middlewares` (below) to attach, as <namespace>-<names[key]>.
+  middlewares:
+    - auth
   rules:
     web:
       subdomain: www
@@ -190,16 +196,18 @@ ingress:
           serviceName: metrics
 
 # Expose a service running outside the cluster (Service + Endpoints + Ingress).
-# Only one entry is safe: entries are not separated by `---`, so a second entry
-# is merged into the previous Ingress document.
 externalIngress:
   nas:
     subdomain: nas
     destinationIp: 192.168.1.20
     port: 5000
+  router:
+    subdomain: router
+    destinationIp: 192.168.1.1
+    port: 443
 
 # Traefik basic-auth Middleware (traefik.containo.us/v1alpha1), named names[key].
-# The secret must already exist. The chart does not attach it to the ingress.
+# The secret must already exist. Attach it with `ingress.middlewares`.
 middlewares:
   auth:
     basicAuth:
