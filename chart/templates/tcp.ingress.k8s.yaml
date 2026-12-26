@@ -1,0 +1,35 @@
+{{- range $podKey, $podRoutes := .Values.tcpIngress }}
+{{- range $routeKey, $route := $podRoutes }}
+{{- $routeName := printf "%s-%s" (index $.Values.names $podKey) $routeKey }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ $routeName }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  entryPoints:
+    - {{ $route.entryPoint }}
+  routes:
+    - match: HostSNI(`{{ $route.host }}`)
+      services:
+        - name: {{ index $.Values.names $podKey }}-{{ $route.serviceName }}
+          port: {{ (index (index $.Values.services $podKey) $route.serviceName).ports.main.port }}
+  tls:
+    secretName: {{ $route.tlsSecret }}
+    {{- if hasKey $route "alpnProtocols" }}
+    options:
+      name: {{ $routeName }}
+      namespace: {{ $.Values.namespace }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: {{ $routeName }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  alpnProtocols:
+    {{- toYaml $route.alpnProtocols | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}

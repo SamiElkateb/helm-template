@@ -6,6 +6,10 @@ metadata:
   name: {{ index $.Values.names $deploymentKey }}
   namespace: {{ $.Values.namespace }}
 spec:
+  {{- if hasKey $deploymentValue "strategy" }}
+  strategy:
+    {{- toYaml $deploymentValue.strategy | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       app: {{ index $.Values.names $deploymentKey }}
