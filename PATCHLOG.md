@@ -18,7 +18,7 @@ version.
 ## Contents
 
 - [Summary](#summary)
-- [Known issues in the current version (0.9.0)](#known-issues-in-the-current-version-090)
+- [Known issues in the current version (0.10.0)](#known-issues-in-the-current-version-0100)
 - [Recommended upgrade path](#recommended-upgrade-path)
 - [Version details](#version-details), newest first
 - [Appendix: 0.2.22 baseline `values.yaml`](#appendix-0222-baseline-valuesyaml)
@@ -30,6 +30,7 @@ Status: **OK** = usable; **Partial** = renders, but the new feature of that vers
 
 | Version | Date | Status | Main change | `values.yaml` change |
 |---|---|---|---|---|
+| [0.10.0](#0100) | 2026-12-27 | OK | Several ingresses, any Traefik middleware, custom paths | **Breaking**: `ingress` → `ingresses`; `middlewares` rendered as-is (`traefik.io/v1alpha1`); added `paths.<k>.path` / `.pathType` |
 | [0.9.0](#090) | 2026-12-26 | OK | Bug fixes, middlewares attached to the ingress | added `ingress.middlewares`; `hostPath[].readOnly: false` now works |
 | [0.8.0](#080) | 2026-12-26 | OK | TCP ingress with TLS, deployment `strategy` | added `tcpIngress`, `deployments.<d>.strategy` |
 | [0.7.0](#070) | 2026-11-25 | OK | `hostAliases` | added `deployments.<d>.hostAliases` |
@@ -58,14 +59,14 @@ Status: **OK** = usable; **Partial** = renders, but the new feature of that vers
 
 Dates come from the file timestamps inside each archive.
 
-## Known issues in the current version (0.9.0)
+## Known issues in the current version (0.10.0)
 
 1. **`persistentVolumes` and `hostPath` use one key for two lookups.** Container mounts read
    `persistentVolumes.<container key>` and pod volumes read
    `persistentVolumes.<deployment key>`. A volume is only complete when the container key
    equals the deployment key, as in the templates. Changing this would break existing
    values, so it is kept as is.
-2. **`ingress.httpsRedirect` does not create its Middleware.** It references
+2. **`httpsRedirect` does not create its Middleware.** It references
    `<namespace>-redirect-to-https@kubernetescrd`, a Traefik Middleware that must already
    exist in the namespace (for example a `redirectScheme` Middleware named
    `redirect-to-https`).
@@ -74,25 +75,116 @@ The issues listed for 0.8.0 (container `securityContext`, `httpsRedirect` render
 several `externalIngress` entries, `hostPath[].readOnly: false`, unattached `middlewares`)
 are fixed in [0.9.0](#090).
 
+3. **Middlewares apply to a whole Ingress.** The `router.middlewares` annotation covers
+   every rule and path of an Ingress. To give some paths other middlewares (for example
+   webhooks without authentication), put them in another entry of `ingresses`.
+
 ## Recommended upgrade path
 
 Skip the broken releases: 0.3.1, 0.3.9 and 0.3.10. Avoid 0.4.0 to 0.4.2 if you use
 `externalIngress`. Steps marked with `*` need values changes.
 
 ```
-0.2.22 → 0.3.2 → 0.3.5* → 0.3.11* → 0.4.3 → 0.5.10 → 0.6.1 → 0.6.3* → 0.8.0 → 0.9.0
+0.2.22 → 0.3.2 → 0.3.5* → 0.3.11* → 0.4.3 → 0.5.10 → 0.6.1 → 0.6.3* → 0.8.0 → 0.9.0 → 0.10.0*
          DNS     hostPath  ingress   external security ports   services strategy  bug
-                 command   map       ingress  registry         paths    TCP       fixes
+                 command   map       ingress  registry         paths    TCP       fixes middlewares
 ```
 
-You can jump straight to 0.9.0 from any version: apply every migration section marked
+You can jump straight to 0.10.0 from any version: apply every migration section marked
 **Breaking** in order (0.3.3 if you use `hostPath`, 0.3.8, 0.5.8 if you use container `securityContext`,
-0.6.3).
+0.6.3, 0.10.0).
 
 ## Version details
 
 Path notation: `deployments.<d>` is a deployment key, `<c>` a container key, `<p>` a pod
 key (the key used in `names`), `<s>` a service key.
+
+### 0.10.0
+
+*2026-12-27. Lets several services share one authentication proxy (Traefik ForwardAuth).*
+
+**Breaking**
+- `ingress` is replaced by `ingresses`, a map of Ingresses with the same shape. The
+  Ingress name is `name`, or the key when `name` is unset. Middlewares are set per
+  Ingress, so this is how some paths get other middlewares than the rest of the host.
+- `ingresses.<i>.middlewares` takes both kinds of middleware: an entry containing `@` is
+  added as-is (a middleware from another release or namespace, for example a shared
+  oauth2-proxy ForwardAuth: `production-oauth2-proxy@kubernetescrd`); any other entry is a
+  key of `middlewares`, as before.
+- `middlewares.<key>` is rendered as-is as the Middleware `spec`, in `traefik.io/v1alpha1`
+  instead of `traefik.containo.us/v1alpha1` (which Traefik v3 no longer serves). Any
+  Traefik middleware can be created: `forwardAuth`, `errors`, `headers`... Before, only
+  `basicAuth` was rendered and any other entry was ignored. The `basicAuth` values keep
+  the same shape.
+- The Traefik 1.x annotations are no longer rendered on Ingresses
+  (`frontend-entry-points`, `redirect-entry-point`, `redirect-permanent`,
+  `custom-response-headers`). Traefik 2 and later ignore them. Use `httpsRedirect` for the
+  HTTPS redirect, and a `headers` middleware for response headers.
+
+**Added**
+- `paths.<k>.path` (default `/`) and `paths.<k>.pathType` (default `Prefix`) in the
+  rules. Before, every path was `/`.
+
+**`values.yaml` changes**
+
+```yaml
+middlewares:
+  oauth:                                  # any Traefik middleware, rendered as-is
+    forwardAuth:
+      address: http://oauth2-proxy-http.production.svc.cluster.local/
+      trustForwardHeader: true
+      authResponseHeaders: [X-Auth-Request-User, X-Auth-Request-Email]
+
+ingresses:                                # was `ingress`
+  web:                                    # one entry per Ingress
+    name: my-app                          # optional, defaults to the key
+    httpsRedirect: true
+    middlewares:
+      - auth                              # key of `middlewares`
+      - production-oauth2-proxy@kubernetescrd   # contains `@`: added as-is
+    rules:
+      www:
+        subdomain: www
+        paths:
+          root:
+            podName: app
+            serviceName: http
+            path: /                       # new, optional (default /)
+            pathType: Prefix              # new, optional (default Prefix)
+  webhooks:                               # a second Ingress, without the auth
+    httpsRedirect: true
+    rules:
+      www:
+        subdomain: www
+        paths:
+          webhook:
+            path: /webhook
+            podName: app
+            serviceName: http
+```
+
+**Migration from 0.9.0**
+1. Move `ingress` under `ingresses.<key>`, indented one level. Keep its `name` so the
+   Ingress keeps its name and Helm updates it in place:
+
+   ```yaml
+   # 0.9.0                       # 0.10.0
+   ingress:                      ingresses:
+     name: my-app                  web:
+     httpsRedirect: true             name: my-app
+     rules: ...                      httpsRedirect: true
+                                     rules: ...
+   ```
+2. If you used `middlewares` (basic auth), nothing changes in its values; Helm replaces
+   the Middleware with its `traefik.io/v1alpha1` version on upgrade. That API group
+   exists since Traefik 2.10.
+3. If you relied on the CORS headers of `custom-response-headers`, add a `headers`
+   middleware and attach it to the Ingress.
+
+With these changes, 0.10.0 renders the same Ingresses as 0.9.0, without the Traefik 1.x
+annotations (checked with the `infrastructure` and `mtg-tools` services).
+
+Template: [`templates/values-0.10.0.yaml`](templates/values-0.10.0.yaml)
 
 ### 0.9.0
 

@@ -1,8 +1,8 @@
-# Template values for base-template 0.9.0 (current version). Copy it to values.yaml and edit.
+# Template values for base-template 0.10.0 (current version). Copy it to values.yaml and edit.
 #
 # Install with:
 #   helm upgrade --install my-release \
-#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.9.0.tgz \
+#     https://github.com/SamiElkateb/helm-template/raw/main/.deploy/base-template-0.10.0.tgz \
 #     --values values.yaml
 #
 # See PATCHLOG.md for what changed in this version and how to migrate.
@@ -170,30 +170,54 @@ services:
           port: 5432
           targetPort: 5432
 
-# Traefik Ingress. One host per rule: <subdomain>.<hostname>, TLS from secrets.ssl.name.
-ingress:
-  name: my-app-ingress
-  # Traefik middlewares applied to every rule, through the
-  # traefik.ingress.kubernetes.io/router.middlewares annotation.
-  # httpsRedirect adds `<namespace>-redirect-to-https`: that Middleware is NOT
-  # created by the chart and must already exist in the namespace.
-  httpsRedirect: true
-  # Keys of `middlewares` (below) to attach, as <namespace>-<names[key]>.
-  middlewares:
-    - auth
-  rules:
-    web:
-      subdomain: www
-      paths:
-        root:
-          podName: app       # key in `services` / `names`
-          serviceName: http  # key under services.app
-    metrics:
-      subdomain: metrics
-      paths:
-        root:
-          podName: app
-          serviceName: metrics
+# Traefik Ingresses, one per key. Each rule is one host, <subdomain>.<hostname>, with
+# TLS from secrets.ssl.name. Middlewares apply to the whole Ingress: to give some paths
+# other middlewares (e.g. webhooks without authentication), put them in another
+# Ingress. Traefik matches the longest path first.
+ingresses:
+  web:
+    name: my-app            # optional, defaults to the key
+    # Adds `<namespace>-redirect-to-https`: that Middleware is NOT created by the
+    # chart and must already exist in the namespace.
+    httpsRedirect: true
+    # Traefik middlewares, through the traefik.ingress.kubernetes.io/router.middlewares
+    # annotation. An entry with `@` is used as-is (a middleware from another release
+    # or namespace); any other entry is a key of `middlewares` (below), rendered as
+    # <namespace>-<names[key]>@kubernetescrd.
+    middlewares:
+      - auth
+      - production-oauth2-proxy@kubernetescrd
+    rules:
+      www:
+        subdomain: www
+        paths:
+          root:
+            podName: app       # key in `services` / `names`
+            serviceName: http  # key under services.app
+            # path: /          # optional, default /
+            # pathType: Prefix # optional, default Prefix (Exact, ImplementationSpecific)
+      metrics:
+        subdomain: metrics
+        paths:
+          root:
+            podName: app
+            serviceName: metrics
+  webhooks:
+    name: my-app-webhooks
+    httpsRedirect: true
+    rules:
+      www:
+        subdomain: www
+        paths:
+          webhook:
+            path: /webhook
+            podName: app
+            serviceName: http
+          health:
+            path: /health
+            pathType: Exact
+            podName: app
+            serviceName: http
 
 # Expose a service running outside the cluster (Service + Endpoints + Ingress).
 externalIngress:
@@ -206,8 +230,10 @@ externalIngress:
     destinationIp: 192.168.1.1
     port: 443
 
-# Traefik basic-auth Middleware (traefik.containo.us/v1alpha1), named names[key].
-# The secret must already exist. Attach it with `ingress.middlewares`.
+# Traefik Middlewares (traefik.io/v1alpha1), named names[key]. Each value is rendered
+# as-is as the Middleware `spec`, so any Traefik middleware works (basicAuth,
+# forwardAuth, errors, headers, redirectScheme...). Secrets and services they refer to
+# must already exist. Attach them with `ingresses.<key>.middlewares`.
 middlewares:
   auth:
     basicAuth:

@@ -1,34 +1,35 @@
-{{- if hasKey .Values "ingress" }}
+{{- range $ingressKey, $ingress := .Values.ingresses }}
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   annotations:
     kubernetes.io/ingress.class: traefik
-    traefik.ingress.kubernetes.io/frontend-entry-points: http,https
-    traefik.ingress.kubernetes.io/redirect-entry-point: https
-    traefik.ingress.kubernetes.io/redirect-permanent: "true"
-    traefik.ingress.kubernetes.io/custom-response-headers: "Access-Control-Allow-Origin:*||Access-Control-Allow-Methods:GET,POST,OPTIONS||Access-Control-Allow-Headers:DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range||Access-Control-Expose-Headers:Content-Length,Content-Range"
     {{- $middlewares := list }}
-    {{- if .Values.ingress.httpsRedirect }}
-    {{- $middlewares = append $middlewares (printf "%s-redirect-to-https@kubernetescrd" .Values.namespace) }}
+    {{- if $ingress.httpsRedirect }}
+    {{- $middlewares = append $middlewares (printf "%s-redirect-to-https@kubernetescrd" $.Values.namespace) }}
     {{- end }}
-    {{- range $middlewareKey := .Values.ingress.middlewares }}
-    {{- $middlewares = append $middlewares (printf "%s-%s@kubernetescrd" $.Values.namespace (index $.Values.names $middlewareKey)) }}
+    {{- range $middleware := $ingress.middlewares }}
+    {{- if contains "@" $middleware }}
+    {{- $middlewares = append $middlewares $middleware }}
+    {{- else }}
+    {{- $middlewares = append $middlewares (printf "%s-%s@kubernetescrd" $.Values.namespace (index $.Values.names $middleware)) }}
+    {{- end }}
     {{- end }}
     {{- if $middlewares }}
     traefik.ingress.kubernetes.io/router.middlewares: {{ join "," $middlewares | quote }}
     {{- end }}
-  name: {{ .Values.ingress.name }}
-  namespace: {{ .Values.namespace }}
+  name: {{ default $ingressKey $ingress.name }}
+  namespace: {{ $.Values.namespace }}
 spec:
   rules:
-  {{- range $ingressKey, $ingressValue := .Values.ingress.rules }}
-  - host: {{ $ingressValue.subdomain }}.{{ $.Values.hostname }}
+  {{- range $ruleKey, $rule := $ingress.rules }}
+  - host: {{ $rule.subdomain }}.{{ $.Values.hostname }}
     http:
       paths:
-      {{- range $pathKey, $pathValue := $ingressValue.paths }}
-        - path: /
-          pathType: Prefix
+      {{- range $pathKey, $pathValue := $rule.paths }}
+        - path: {{ default "/" $pathValue.path }}
+          pathType: {{ default "Prefix" $pathValue.pathType }}
           backend:
             service:
               name: {{ index $.Values.names $pathValue.podName }}-{{ $pathValue.serviceName }}
@@ -37,9 +38,9 @@ spec:
       {{- end }}
   {{- end }}
   tls:
-  {{- range $ingressKey, $ingressValue := .Values.ingress.rules }}
+  {{- range $ruleKey, $rule := $ingress.rules }}
   - hosts:
-      - {{ $ingressValue.subdomain }}.{{ $.Values.hostname }}
+      - {{ $rule.subdomain }}.{{ $.Values.hostname }}
     secretName: {{ $.Values.secrets.ssl.name }}
   {{- end }}
 {{- end }}
